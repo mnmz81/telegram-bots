@@ -44,21 +44,22 @@ async function generate<T>(env: Env, prompt: string, schema: object | undefined,
       errors.push(`${model}: skipped, out of time`);
       break;
     }
-    let res = await call(model);
-    for (const wait of CONFIG.geminiRetryMs[patience]) {
-      if (res.status !== 503 || outOfTime(wait)) break;
-      await res.body?.cancel();
-      await new Promise((r) => setTimeout(r, wait));
-      res = await call(model);
-    }
-    if (!res.ok) {
-      errors.push(`${model}: HTTP ${res.status} ${await reason(res)}`);
-      if (TRY_NEXT.has(res.status)) continue;
-      break; // 400/401/403: the key or request is wrong, every model would fail the same way
-    }
-    const data = await res.json<{ candidates?: { content?: { parts?: { text?: string }[] } }[] }>();
-    const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('').trim();
+    // a network error or a broken body counts like any other model failure: next model, and a GeminiError at the end
     try {
+      let res = await call(model);
+      for (const wait of CONFIG.geminiRetryMs[patience]) {
+        if (res.status !== 503 || outOfTime(wait)) break;
+        await res.body?.cancel();
+        await new Promise((r) => setTimeout(r, wait));
+        res = await call(model);
+      }
+      if (!res.ok) {
+        errors.push(`${model}: HTTP ${res.status} ${await reason(res)}`);
+        if (TRY_NEXT.has(res.status)) continue;
+        break; // 400/401/403: the key or request is wrong, every model would fail the same way
+      }
+      const data = await res.json<{ candidates?: { content?: { parts?: { text?: string }[] } }[] }>();
+      const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('').trim();
       if (!text) throw new Error('empty answer');
       return parse(text);
     } catch (err) {

@@ -41,7 +41,7 @@ export async function rewriteSummaries(env: Env, picks: NewDigestItem[]): Promis
     const better = new Map<NewDigestItem, string>();
     for (const r of answer?.items ?? []) {
       const pick = articles[r?.id - 1]?.pick;
-      if (pick && typeof r.summary_he === 'string' && r.summary_he.trim()) better.set(pick, r.summary_he.trim());
+      if (pick && typeof r.summary_he === 'string' && r.summary_he.trim()) better.set(pick, r.summary_he.trim().slice(0, CONFIG.summaryMax));
     }
     return picks.map((p) => (better.has(p) ? { ...p, summaryHe: better.get(p)! } : p));
   } catch (err) {

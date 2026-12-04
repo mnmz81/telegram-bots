@@ -5,7 +5,7 @@ Private Telegram bot: reads 25 tech sources (AI, dev tools, gadgets, security, I
 ## Setup (once)
 
 1. Create the bot with @BotFather and keep the token. Get your Telegram user ID from @userinfobot.
-2. Gemini key: in [Google AI Studio](https://aistudio.google.com/apikey) create a key in a project **without billing**. Without billing the API cannot charge anything. If Google's free quota runs out, the digest falls back to English titles. A consumer Gemini subscription does not cover API usage.
+2. Gemini key: in [Google AI Studio](https://aistudio.google.com/apikey) create a key in a project **without billing**. Without billing the API cannot charge anything. If Google's free quota runs out, the digest is retried on the next hours; it is never sent in English. A consumer Gemini subscription does not cover API usage.
 3. Email: create a free [Resend](https://resend.com) account with the address the weekly email should reach, and an API key. Without your own domain, Resend only sends to the account's own address, which is all this bot needs.
 4. Create the database and paste the printed id into `wrangler.toml` (`database_id`):
    ```bash

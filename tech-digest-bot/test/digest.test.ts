@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from 'grammy';
-import { addMute, insertItems, kvGet, kvSet, seedSources, allSources } from '../src/db';
-import { buildDigest, digestPrompt, runDigest, toCandidates, validatePicks } from '../src/digest';
+import { addMute, insertItems, isMuted, kvGet, kvSet, seedSources, allSources } from '../src/db';
+import { buildDigest, runDigest, toCandidates, validatePicks } from '../src/digest';
 import { formatDigest } from '../src/messages';
 import { e, geminiAnswer, mockFetch, resetDb, telegram, callsTo } from './helpers';
 
@@ -135,6 +135,14 @@ describe('buildDigest', () => {
     expect(await kvGet(env.DB, 'last_digest')).toBe('2026-10-23T00:00:00.000Z');
   });
 
+  it('moves to the next model on a network error', async () => {
+    mockFetch((u) => {
+      if (u.includes('gemini-4-hydrogen')) throw new Error('network down');
+      if (u.includes('generativelanguage')) return geminiAnswer(picksFor([1]));
+    });
+    expect((await buildDigest(e, NOW, 'scheduled'))!.items).toHaveLength(1);
+  });
+
   it('fails on unparsable JSON', async () => {
     mockFetch((u) => (u.includes('generativelanguage') ? geminiAnswer('not json {') : undefined));
     await expect(buildDigest(e, NOW, 'scheduled')).rejects.toThrow('gemini-3.5-flash-lite');
@@ -228,12 +236,12 @@ describe('summaries from article text', () => {
   });
 });
 
-describe('digestPrompt', () => {
-  it('asks for impact-based picks and natural Hebrew with an example', () => {
-    const p = digestPrompt([], { liked: [], disliked: [] }, []);
-    expect(p).toContain('Rank by impact on a software developer');
-    expect(p).toContain('natural Israeli Hebrew');
-    expect(p).toContain('Example summary_he:');
+describe('isMuted', () => {
+  it('matches whole words only', () => {
+    const mutes = [{ id: 1, word: 'ai', until: null }, { id: 2, word: 'c++', until: null }];
+    expect(isMuted('He said: check your email', mutes)).toBe(false);
+    expect(isMuted('New AI model', mutes)).toBe(true);
+    expect(isMuted('Faster C++ builds', mutes)).toBe(true);
   });
 });
 

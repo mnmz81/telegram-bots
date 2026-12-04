@@ -37,6 +37,8 @@ export const CONFIG = {
   // the free-tier daily quota resets at midnight Pacific (09:00/10:00 Israel), after the 08:00 digest
   digestAttempts: 4,
   expandChars: 8000,
+  // keeps one story far below Telegram's 4096-character message limit
+  summaryMax: 600,
   // scheduled digests: the top picks get their summary rewritten from the article text, in one more call.
   // Count and sizes are kept low for the free plan's 10ms CPU
   rewriteTop: 8,

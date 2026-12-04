@@ -102,7 +102,7 @@ export function validatePicks(raw: { picks?: Pick[] } | null, candidates: Candid
       sources: sourcesLabel(sources),
       coverage: sources.length,
       titleHe: p.title_he.trim(),
-      summaryHe: p.summary_he.trim(),
+      summaryHe: p.summary_he.trim().slice(0, CONFIG.summaryMax),
       category: (CATEGORIES as string[]).includes(p.category) ? (p.category as Category) : c.category,
       tags: (Array.isArray(p.tags) ? p.tags : []).filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim()).slice(0, 3),
       importance: clamp(p.importance),

@@ -50,7 +50,7 @@ export async function runFetch(env: Env, api: Api, now: Date = new Date()): Prom
     const fails = await recordFetch(env.DB, s.id, r.status === 'fulfilled');
     if (fails === CONFIG.feedFailAlertAfter) {
       await api
-        .sendMessage(env.OWNER_ID, `⚠️ המקור <b>${esc(s.name)}</b> נכשל ${fails} פעמים ברצף (${esc(String((r as PromiseRejectedResult).reason))}). אפשר לכבות אותו ב-/sources.`, { parse_mode: 'HTML' })
+        .sendMessage(env.OWNER_ID, `⚠️ המקור <b>${esc(s.name)}</b> נכשל ${fails} פעמים ברצף (${esc(String((r as PromiseRejectedResult).reason))}). אפשר לכבות אותו במסך המקורות שבתפריט.`, { parse_mode: 'HTML' })
         .catch(() => {});
     }
   }
