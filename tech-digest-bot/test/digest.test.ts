@@ -159,7 +159,7 @@ describe('buildDigest', () => {
 });
 
 describe('summaries from article text', () => {
-  const page = () => new Response(`<article>${'Real article text. '.repeat(40)}</article>`);
+  const page = (type = 'text/html') => new Response(`<article>${'Real article text. '.repeat(40)}</article>`, { headers: { 'content-type': type } });
   const isRewrite = (init?: RequestInit) => String(init?.body).includes('Real article text');
   let rewriteFetch: ReturnType<typeof mockFetch>;
 
@@ -191,6 +191,22 @@ describe('summaries from article text', () => {
   it('makes no second call when the articles cannot be read', async () => {
     expect(await run('scheduled', rewritten, () => new Response('no', { status: 403 }))).toEqual(['תקציר 1', 'תקציר 2']);
     expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
+  });
+  it('ignores pages that are not HTML', async () => {
+    await run('scheduled', rewritten, () => page('application/pdf'));
+    expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
+  });
+  it('does not retry the second call as long as a digest call, and tells it to skip non-stories', async () => {
+    await run('scheduled', () => new Response('high demand', { status: 503 }));
+    const second = callsTo(rewriteFetch, 'generativelanguage').slice(1);
+    expect(second).toHaveLength(4); // 2 models x (1 try + 1 tap retry)
+    expect(JSON.stringify(second[0].body)).toContain('Leave out any article whose text is not the news story');
+  });
+  it('skips the rewrite when the previous run died inside it', async () => {
+    await kvSet(env.DB, 'rewriting', '1');
+    expect(await run('scheduled', rewritten)).toEqual(['תקציר 1', 'תקציר 2']);
+    expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
+    expect(await kvGet(env.DB, 'rewriting')).toBe('0');
   });
   it('send-now makes one call and reads no articles', async () => {
     await run('now', rewritten);

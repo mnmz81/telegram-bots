@@ -145,7 +145,7 @@ describe('item card', () => {
 
   it('expand fetches the article, asks Gemini once and caches the answer', async () => {
     f = mockFetch(
-      (u) => (u === 'https://a.test/1' ? new Response(`<html><script>x()</script><article><p>${'Body text. '.repeat(50)}</p></article></html>`) : undefined),
+      (u) => (u === 'https://a.test/1' ? new Response(`<html><script>x()</script><article><p>${'Body text. '.repeat(50)}</p></article></html>`, { headers: { 'content-type': 'text/html' } }) : undefined),
       (u, init) => {
         if (!u.includes('generativelanguage')) return;
         expect(String(init!.body)).toContain('Body text.');
