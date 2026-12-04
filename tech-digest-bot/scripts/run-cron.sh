@@ -3,7 +3,7 @@
 # Usage: scripts/run-cron.sh collect|scheduled [port]
 #   collect   = the :50 run: fetch a slice of the feeds + breaking check
 #   scheduled = the :00 run: digest at 08/20 and weekly email Friday 09 (Israel time), otherwise nothing
-# The local run uses the real clock; for a digest at any hour, send /now to the deployed bot.
+# The local run uses the real clock; for a digest at any hour, use the "send now" button in the deployed bot.
 set -euo pipefail
 case ${1:-} in
   collect) cron='50 * * * *' ;;

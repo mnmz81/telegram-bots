@@ -7,6 +7,7 @@ import {
   type DigestItem, type ItemRow, type NewDigestItem,
 } from './db';
 import { askJson, GeminiError } from './gemini';
+import { rewriteSummaries } from './rewrite';
 import { digestKeyboard, displayOrder, formatDigest, sourcesLabel } from './messages';
 import { CATEGORIES, type Category } from './sources';
 
@@ -62,8 +63,11 @@ export function digestPrompt(candidates: Candidate[], taste: { liked: string[]; 
     'cybersecurity (major breaches, vulnerabilities), IT and cloud, hardware and chips, product and UI design.',
     `Pick the ${CONFIG.digestMax - 2}-${CONFIG.digestMax} most important and interesting stories below (fewer if there are not enough good ones).`,
     'Prefer: real launches, new features, major releases, big industry moves, stories several sources cover. Skip: opinion pieces, listicles, deals and discounts, sponsored content, minor updates.',
+    'Rank by impact on a software developer: something they can use or must act on now beats funding rounds, rumours and announcements with nothing to try.',
     'If several candidates are the same story, pick one and put the others\' ids in "merge".',
     'For each pick, in Hebrew: title_he (short, up to ~12 words) and summary_he (1-2 sentences: what happened and why it matters). Keep product, company and technology names in English.',
+    'Write natural Israeli Hebrew: short active sentences, no stock openers or filler, no word-for-word translation from English.',
+    'Example summary_he: GitHub מאפשרת עכשיו להריץ Actions על מעבדי ARM בחינם בריפו ציבורי. מי שבונה images ל-ARM כבר לא צריך אמולציה איטית.',
     'category: ai | dev | products | industry. tags: 1-3 English keywords exactly as they appear in the story (company, product or topic), used for muting. importance: 1 (minor) to 5 (huge).',
     taste.liked.length ? `The owner liked: ${taste.liked.join(', ')}.` : '',
     taste.disliked.length ? `The owner disliked: ${taste.disliked.join(', ')}.` : '',
@@ -98,7 +102,7 @@ export function validatePicks(raw: { picks?: Pick[] } | null, candidates: Candid
       sources: sourcesLabel(sources),
       coverage: sources.length,
       titleHe: p.title_he.trim(),
-      summaryHe: p.summary_he.trim(),
+      summaryHe: p.summary_he.trim().slice(0, CONFIG.summaryMax),
       category: (CATEGORIES as string[]).includes(p.category) ? (p.category as Category) : c.category,
       tags: (Array.isArray(p.tags) ? p.tags : []).filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim()).slice(0, 3),
       importance: clamp(p.importance),
@@ -130,8 +134,10 @@ export async function buildDigest(env: Env, now: Date, kind: 'scheduled' | 'now'
   const prompt = digestPrompt(candidates, taste, mutes.map((m) => m.word));
   const picks = validatePicks(await askJson(env, prompt, DIGEST_SCHEMA, kind === 'scheduled' ? 'scheduled' : 'tap'), candidates);
   if (!picks.length) throw new GeminiError('no usable picks');
+  // not on a tap: its ~30s budget has no room for article fetches and a second call
+  const final = kind === 'scheduled' ? await rewriteSummaries(env, picks) : picks;
   await kvSet(env.DB, 'last_digest', at);
-  return { items: await saveDigest(env.DB, kind, displayOrder(picks), at) };
+  return { items: await saveDigest(env.DB, kind, displayOrder(final), at) };
 }
 
 export function digestHeader(now: Date, kind: 'scheduled' | 'now'): string {

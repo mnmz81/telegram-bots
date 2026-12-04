@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cluster, jaccard, tokens } from '../src/cluster';
-import { feedTitle, normalizeUrl, parseFeed, parseHn, parseTldrIssue, plainText } from '../src/feeds';
+import { normalizeUrl, parseFeed, parseHn, parseTldrIssue, plainText } from '../src/feeds';
 import { RSS } from './helpers';
 
 describe('parseFeed', () => {
@@ -11,7 +11,6 @@ describe('parseFeed', () => {
     expect(item.url).toBe('https://a.test/1');
     expect(item.snippet).toBe('Big news here');
     expect(item.publishedAt).toBe('2026-10-24T06:00:00.000Z');
-    expect(feedTitle(xml)).toBe('Test Feed');
   });
 
   it('stops after max items', () => {
@@ -66,6 +65,9 @@ describe('normalizeUrl', () => {
 describe('plainText', () => {
   it('decodes numeric entities', () => {
     expect(plainText('Don&#x27;t &#8220;stop&#8221;')).toBe('Don\'t “stop”');
+  });
+  it('leaves an out-of-range entity as it is', () => {
+    expect(plainText('a &#99999999; b')).toBe('a &#99999999; b');
   });
 });
 

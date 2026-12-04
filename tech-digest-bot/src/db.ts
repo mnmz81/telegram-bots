@@ -1,7 +1,7 @@
 import { DEFAULT_SOURCES, type Category, type SourceKind } from './sources';
 import { normalizeUrl, type FeedItem } from './feeds';
 
-export type Source = { id: number; name: string; url: string; kind: SourceKind; category: Category; builtin: boolean; enabled: boolean; failCount: number };
+export type Source = { id: number; name: string; url: string; kind: SourceKind; category: Category; enabled: boolean; failCount: number };
 export type ItemRow = {
   id: number; url: string; title: string; snippet: string; publishedAt: string | null; points: number | null;
   source: string; category: Category;
@@ -24,7 +24,7 @@ export const kvSet = (db: D1Database, key: string, value: string) =>
 // ---- sources
 
 const toSource = (r: Record<string, any>): Source => ({
-  id: r.id, name: r.name, url: r.url, kind: r.kind, category: r.category, builtin: !!r.builtin, enabled: !!r.enabled, failCount: r.fail_count,
+  id: r.id, name: r.name, url: r.url, kind: r.kind, category: r.category, enabled: !!r.enabled, failCount: r.fail_count,
 });
 
 export const seedSources = (db: D1Database) =>
@@ -84,8 +84,12 @@ export async function recentItems(db: D1Database, since: string, minPublished: s
   }));
 }
 
+// old items, and the "TLDR issue already fetched" keys (their value is the fetch time)
 export const pruneItems = (db: D1Database, before: string) =>
-  db.prepare(`DELETE FROM items WHERE fetched_at < ?`).bind(before).run();
+  db.batch([
+    db.prepare(`DELETE FROM items WHERE fetched_at < ?`).bind(before),
+    db.prepare(`DELETE FROM kv WHERE key LIKE 'tldr:%' AND value < ?`).bind(before),
+  ]);
 
 // ---- digests
 
@@ -220,9 +224,10 @@ export const addMute = (db: D1Database, word: string, until: string | null) =>
 
 export const removeMute = (db: D1Database, id: number) => db.prepare(`DELETE FROM mutes WHERE id = ?`).bind(id).run();
 
+// whole words only: muting "ai" must not mute "said" or "email"
 export const isMuted = (text: string, mutes: Mute[]) => {
   const t = text.toLowerCase();
-  return mutes.some((m) => t.includes(m.word));
+  return mutes.some((m) => new RegExp(`(?<![\\p{L}\\p{N}])${m.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(t));
 };
 
 // ---- chat log for /clear

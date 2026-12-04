@@ -27,9 +27,11 @@ export async function runScheduled(env: Env, api: Api, now: Date): Promise<void>
   const { hour, weekday } = israelNow(now);
   const failed = Number((await kvGet(env.DB, 'digest_failed')) ?? 0);
   if ((CONFIG.digestHours as readonly number[]).includes(hour) || failed) {
+    // marked before the run: a Worker killed mid-way (CPU limit) runs no catch, and this makes the next hour retry
+    await kvSet(env.DB, 'digest_failed', String(failed + 1 < CONFIG.digestAttempts ? failed + 1 : 0));
     try {
       await runDigest(env, api, now, 'scheduled');
-      if (failed) await kvSet(env.DB, 'digest_failed', '0');
+      await kvSet(env.DB, 'digest_failed', '0');
     } catch (err) {
       // Gemini down: try again next hour instead of sending English titles; the owner hears only when every try failed
       const retry = err instanceof GeminiError && failed + 1 < CONFIG.digestAttempts;

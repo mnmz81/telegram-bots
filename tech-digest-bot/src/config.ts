@@ -23,7 +23,10 @@ export const CONFIG = {
   // and 2.5 Flash answers 404 'no longer available to new users'. Flash-Lite is the fastest, least loaded fallback.
   // No 3.8 Flash: on 2026-10-26 it took 248s for a one-word ping and timed out on a digest (Cloudflare 524),
   // with only 20 free requests a day; 3.6 Flash wrote a 25-story digest in 77s, Flash-Lite in 36s (scripts/gemini-check.sh).
-  models: ['gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+  // 4 Hydrogen first (2026-12-04 check: 25 stories in 16s with low thinking); the two others are the backups.
+  models: ['gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+  // sent only to these models: low thinking is what was tested on them
+  lowThinking: ['gemini-4-hydrogen'] as string[],
   // free-tier keys get 503 'high demand' in spikes: a model is retried after each of these waits before the next one.
   // tap = any button (🔍, send digest now, weekly email now), scheduled = cron runs (up to 15 minutes each)
   geminiRetryMs: { tap: [10000], scheduled: [5000, 15000, 30000] } as Record<'tap' | 'scheduled', number[]>,
@@ -34,6 +37,13 @@ export const CONFIG = {
   // the free-tier daily quota resets at midnight Pacific (09:00/10:00 Israel), after the 08:00 digest
   digestAttempts: 4,
   expandChars: 8000,
+  // keeps one story far below Telegram's 4096-character message limit
+  summaryMax: 600,
+  // scheduled digests: the top picks get their summary rewritten from the article text, in one more call.
+  // Count and sizes are kept low for the free plan's 10ms CPU
+  rewriteTop: 8,
+  rewriteBytes: 100_000,
+  rewriteChars: 4000,
   // Telegram refuses to delete messages older than this
   clearWindowHours: 48,
   weeklyTop: 15,

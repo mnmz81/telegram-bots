@@ -37,6 +37,18 @@ describe('runScheduled', () => {
     expect(telegram(f, 'sendMessage')[0].text).toContain('סקירת בוקר');
   });
 
+  it('marks the digest for a retry while it runs, so a killed run is not lost', async () => {
+    let during: string | null = null;
+    mockFetch(async (u) => {
+      if (u.includes('generativelanguage')) during = await kvGet(env.DB, 'digest_failed');
+      return gemini(u) ?? Response.json({ ok: true, result: { message_id: 1 } });
+    });
+    await kvSet(env.DB, 'last_digest', '2026-12-04T00:00:00.000Z');
+    await runScheduled(e, api(), new Date('2026-12-04T06:00:00Z'));
+    expect(during).toBe('1');
+    expect(await kvGet(env.DB, 'digest_failed')).toBe('0');
+  });
+
   it('retries a digest Gemini failed on the next hours instead of sending English, then warns', async () => {
     let up = false;
     const f = mockFetch((u) => (u.includes('generativelanguage') && !up ? new Response('quota', { status: 429 }) : undefined), gemini);

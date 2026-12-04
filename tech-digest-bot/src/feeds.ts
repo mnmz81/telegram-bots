@@ -7,7 +7,7 @@ export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
     if (e[0] === '#') {
       const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+      return code <= 0x10ffff ? String.fromCodePoint(code) : m;
     }
     return ENTITIES[e.toLowerCase()] ?? m;
   });
@@ -42,12 +42,6 @@ const toIso = (s: string | null): string | null => {
 };
 
 const snippetOf = (raw: string | null) => (raw ? plainText(raw.slice(0, 3000)).slice(0, 400) : '');
-
-export function feedTitle(xml: string): string | null {
-  const head = xml.split(/<(?:item|entry)\b/)[0];
-  const t = tag(head, 'title');
-  return t ? plainText(t) : null;
-}
 
 export function parseFeed(xml: string, max: number): FeedItem[] {
   const items: FeedItem[] = [];

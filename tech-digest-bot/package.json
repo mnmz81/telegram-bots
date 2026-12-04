@@ -1,17 +1,11 @@
 {
   "name": "tech-digest-bot",
   "version": "1.0.0",
-  "description": "",
-  "directories": {
-    "doc": "docs"
-  },
   "scripts": {
     "test": "vitest run",
     "dev": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy"
   },
-  "keywords": [],
-  "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {

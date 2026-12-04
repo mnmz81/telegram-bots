@@ -1,11 +1,11 @@
 # tech-digest-bot
 
-Private Telegram bot: reads 25 tech sources (AI, dev tools, gadgets, security, IT, design, industry, eight TLDR newsletters, Hacker News), removes duplicates and noise, and sends a Hebrew digest of 10–12 stories at 08:00 and 20:00 Israel time, every day. A weekly summary goes out by email on Friday at 09:00. Big stories get a 🚨 alert in between, at most 2 a day and never at night.
+Private Telegram bot: reads 25 tech sources (AI, dev tools, gadgets, security, IT, design, industry, eight TLDR newsletters, Hacker News), removes duplicates and noise, and sends a Hebrew digest of up to 25 stories at 08:00 and 20:00 Israel time, every day. A weekly summary goes out by email on Friday at 09:00. Big stories get a 🚨 alert in between, at most 2 a day and never at night.
 
 ## Setup (once)
 
 1. Create the bot with @BotFather and keep the token. Get your Telegram user ID from @userinfobot.
-2. Gemini key: in [Google AI Studio](https://aistudio.google.com/apikey) create a key in a project **without billing**. Without billing the API cannot charge anything. If Google's free quota runs out, the digest falls back to English titles. A consumer Gemini subscription does not cover API usage.
+2. Gemini key: in [Google AI Studio](https://aistudio.google.com/apikey) create a key in a project **without billing**. Without billing the API cannot charge anything. If Google's free quota runs out, the digest is retried on the next hours; it is never sent in English. A consumer Gemini subscription does not cover API usage.
 3. Email: create a free [Resend](https://resend.com) account with the address the weekly email should reach, and an API key. Without your own domain, Resend only sends to the account's own address, which is all this bot needs.
 4. Create the database and paste the printed id into `wrangler.toml` (`database_id`):
    ```bash
@@ -47,8 +47,9 @@ Buttons only. `/start` (Telegram's Start button) installs a persistent "🏠 ת�
   1. Takes the items fetched since the last digest.
   2. Drops anything older than 48 hours or muted.
   3. Groups the same story across sources by title similarity, and drops stories already sent in the last 48 hours.
-  4. Sends the top 80 to Gemini in **one call**. Gemini picks 10–12, merges the duplicates the code missed, and writes the Hebrew title and summary, category, tags and importance. Your 👍/👎 history goes into the prompt.
-- **Gemini models** (`CONFIG.models` in `src/config.ts`): `gemini-3.8-flash`, then `gemini-3.6-flash`, then `gemini-3.5-flash-lite`. A model that answers 503 ("high demand", common on free keys) is retried once after 2 seconds; on other quota errors or downtime the next model is tried. Gemini 3.x Pro has no free tier, and 2.5 Flash is closed to new keys, so neither is used. Calls per day: 2 digests, at most 2 alerts, 1 per 🔍 tap, and 1 more on Fridays.
+  4. Sends the top 80 to Gemini in **one call**. Gemini picks up to 25, merges the duplicates the code missed, and writes the Hebrew title and summary, category, tags and importance. Your 👍/👎 history goes into the prompt.
+  5. Scheduled digests only: reads the articles of the top 8 picks and rewrites their summaries in a second Gemini call. If that fails, or the previous run was killed inside it, the first summaries are sent.
+- **Gemini models** (`CONFIG.models` in `src/config.ts`): `gemini-4-hydrogen` (low thinking), then the backups `gemini-3.6-flash` and `gemini-3.5-flash-lite`. A model that answers 503 ("high demand", common on free keys) is retried once after 2 seconds; on other quota errors or downtime the next model is tried. Gemini 3.x Pro has no free tier, and 2.5 Flash is closed to new keys, so neither is used. Calls per day: 2 per scheduled digest, at most 2 alerts, 1 per 🔍 tap, and 1 more on Fridays.
 - **TLDR** (Tech, AI, Web Dev, Dev, InfoSec, Hardware, Design, IT): the RSS feed has one entry per issue, so each new issue page is fetched once and split into stories. Sponsor blocks are skipped.
 
 Sources and thresholds: `src/sources.ts` and `src/config.ts`. Anthropic has no RSS feed, so it is not included. Its news still arrives through TLDR, Hacker News and the tech sites.

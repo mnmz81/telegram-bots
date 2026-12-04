@@ -5,7 +5,7 @@ import { CATEGORIES, type Category } from './sources';
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const CATEGORY_LABEL: Record<Category, string> = { ai: '🤖 AI', dev: '🛠 פיתוח', products: '📱 מוצרים', industry: '🚀 תעשייה' };
-export const BACK = '⬅️ חזרה';
+const BACK = '⬅️ חזרה';
 // Telegram's limit is 4096; headroom for the HTML entities count
 const MAX_MESSAGE = 3900;
 
@@ -72,7 +72,7 @@ export const cardView = (s: ItemState) => ({
 });
 
 // the persistent button under the input field: the way back to the menu without typing
-export const HOME = '🏠 תפריט';
+const HOME = '🏠 תפריט';
 export const homeKeyboard = () => new Keyboard().text(HOME).resized().persistent();
 
 export const MENU_TEXT = '🗞 <b>תפריט</b>\nסקירות נשלחות ב-08:00 וב-20:00, ומייל שבועי בשישי ב-09:00.';

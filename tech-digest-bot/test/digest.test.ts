@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from 'grammy';
-import { addMute, insertItems, kvGet, kvSet, seedSources, allSources } from '../src/db';
+import { addMute, insertItems, isMuted, kvGet, kvSet, seedSources, allSources } from '../src/db';
 import { buildDigest, runDigest, toCandidates, validatePicks } from '../src/digest';
 import { formatDigest } from '../src/messages';
 import { e, geminiAnswer, mockFetch, resetDb, telegram, callsTo } from './helpers';
@@ -60,12 +60,25 @@ describe('buildDigest', () => {
 
   it('falls through to the next model on 429 and uses its answer', async () => {
     fetchMock = mockFetch((u) => {
-      if (u.includes('gemini-3.6-flash')) return new Response('quota', { status: 429 });
-      if (u.includes('gemini-3.5-flash-lite')) return geminiAnswer(picksFor([1, 2, 3]));
+      if (u.includes('gemini-4-hydrogen')) return new Response('quota', { status: 429 });
+      if (u.includes('gemini-3.6-flash')) return geminiAnswer(picksFor([1, 2, 3]));
     });
     const d = await buildDigest(e, NOW, 'scheduled');
     expect(d!.items).toHaveLength(3);
-    expect(callsTo(fetchMock, 'generativelanguage').map((c) => c.url.match(/models\/([^:]+)/)![1])).toEqual(['gemini-3.6-flash', 'gemini-3.5-flash-lite']);
+    expect(callsTo(fetchMock, 'generativelanguage').map((c) => c.url.match(/models\/([^:]+)/)![1])).toEqual(['gemini-4-hydrogen', 'gemini-3.6-flash']);
+  });
+
+  it('asks gemini-4-hydrogen first with low thinking, and the backups without it', async () => {
+    fetchMock = mockFetch((u) => {
+      if (u.includes('gemini-4-hydrogen')) return new Response('high demand', { status: 429 });
+      if (u.includes('generativelanguage')) return geminiAnswer(picksFor([1]));
+    });
+    await buildDigest(e, NOW, 'now');
+    const [first, backup] = callsTo(fetchMock, 'generativelanguage');
+    expect(first.url).toContain('gemini-4-hydrogen');
+    expect(first.body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
+    expect(backup.url).toContain('gemini-3.6-flash');
+    expect(backup.body.generationConfig.thinkingConfig).toBeUndefined();
   });
 
   it('moves to a faster model when Cloudflare times out on a slow one (524)', async () => {
@@ -80,14 +93,14 @@ describe('buildDigest', () => {
     let first = true;
     fetchMock = mockFetch((u) => {
       if (!u.includes('generativelanguage')) return;
-      if (u.includes('gemini-3.6-flash') && first) {
+      if (u.includes('gemini-4-hydrogen') && first) {
         first = false;
         return new Response('high demand', { status: 503 });
       }
       return geminiAnswer(picksFor([1]));
     });
     expect((await buildDigest(e, NOW, 'scheduled'))!.items).toHaveLength(1);
-    expect(callsTo(fetchMock, 'generativelanguage').map((c) => c.url.match(/models\/([^:]+)/)![1])).toEqual(['gemini-3.6-flash', 'gemini-3.6-flash']);
+    expect(callsTo(fetchMock, 'generativelanguage').map((c) => c.url.match(/models\/([^:]+)/)![1])).toEqual(['gemini-4-hydrogen', 'gemini-4-hydrogen']);
   });
 
   it('scheduled digests retry a busy model longer than a tap does', async () => {
@@ -120,6 +133,14 @@ describe('buildDigest', () => {
     await expect(buildDigest(e, NOW, 'scheduled')).rejects.toThrow('HTTP 503');
     expect(await env.DB.prepare('SELECT count(*) n FROM digest_items').first('n')).toBe(0);
     expect(await kvGet(env.DB, 'last_digest')).toBe('2026-10-23T00:00:00.000Z');
+  });
+
+  it('moves to the next model on a network error', async () => {
+    mockFetch((u) => {
+      if (u.includes('gemini-4-hydrogen')) throw new Error('network down');
+      if (u.includes('generativelanguage')) return geminiAnswer(picksFor([1]));
+    });
+    expect((await buildDigest(e, NOW, 'scheduled'))!.items).toHaveLength(1);
   });
 
   it('fails on unparsable JSON', async () => {
@@ -155,6 +176,72 @@ describe('buildDigest', () => {
       { url: 'https://eng.test/gpt6', title: 'OpenAI releases GPT-6 model', snippet: '', publishedAt: NOW.toISOString() },
     ], new Date(NOW.getTime() + 1000).toISOString());
     expect(await buildDigest(e, new Date(NOW.getTime() + 7_200_000), 'now')).toBeNull();
+  });
+});
+
+describe('summaries from article text', () => {
+  const page = (type = 'text/html') => new Response(`<article>${'Real article text. '.repeat(40)}</article>`, { headers: { 'content-type': type } });
+  const isRewrite = (init?: RequestInit) => String(init?.body).includes('Real article text');
+  let rewriteFetch: ReturnType<typeof mockFetch>;
+
+  beforeEach(async () => {
+    mockFetch();
+    await seedItems();
+    await kvSet(env.DB, 'last_digest', '2026-10-23T00:00:00.000Z');
+  });
+
+  const run = async (kind: 'scheduled' | 'now', second: () => Response, article: () => Response = page) => {
+    rewriteFetch = mockFetch((u, init) => {
+      if (u.includes('.test/')) return article();
+      if (u.includes('generativelanguage')) return isRewrite(init) ? second() : geminiAnswer(picksFor([1, 2]));
+    });
+    const d = await buildDigest(e, NOW, kind);
+    return d!.items.map((i) => i.summaryHe).sort();
+  };
+  const rewritten = () => geminiAnswer({ items: [{ id: 1, summary_he: 'מהכתבה' }, { id: 99, summary_he: 'x' }, { id: 2, summary_he: ' ' }] });
+
+  it('replaces only valid summaries', async () => {
+    const out = await run('scheduled', rewritten);
+    expect(out).toContain('מהכתבה');
+    expect(out).toHaveLength(2);
+    expect(out.filter((s) => s.startsWith('תקציר'))).toHaveLength(1);
+  });
+  it('keeps summaries when the second call fails', async () => {
+    expect(await run('scheduled', () => new Response('bad', { status: 403 }))).toEqual(['תקציר 1', 'תקציר 2']);
+  });
+  it('makes no second call when the articles cannot be read', async () => {
+    expect(await run('scheduled', rewritten, () => new Response('no', { status: 403 }))).toEqual(['תקציר 1', 'תקציר 2']);
+    expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
+  });
+  it('ignores pages that are not HTML', async () => {
+    await run('scheduled', rewritten, () => page('application/pdf'));
+    expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
+  });
+  it('does not retry the second call as long as a digest call, and tells it to skip non-stories', async () => {
+    await run('scheduled', () => new Response('high demand', { status: 503 }));
+    const second = callsTo(rewriteFetch, 'generativelanguage').slice(1);
+    expect(second).toHaveLength(6); // 3 models x (1 try + 1 tap retry)
+    expect(JSON.stringify(second[0].body)).toContain('Leave out any article whose text is not the news story');
+  });
+  it('skips the rewrite when the previous run died inside it', async () => {
+    await kvSet(env.DB, 'rewriting', '1');
+    expect(await run('scheduled', rewritten)).toEqual(['תקציר 1', 'תקציר 2']);
+    expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
+    expect(await kvGet(env.DB, 'rewriting')).toBe('0');
+  });
+  it('send-now makes one call and reads no articles', async () => {
+    await run('now', rewritten);
+    expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
+    expect(callsTo(rewriteFetch, '.test/')).toHaveLength(0);
+  });
+});
+
+describe('isMuted', () => {
+  it('matches whole words only', () => {
+    const mutes = [{ id: 1, word: 'ai', until: null }, { id: 2, word: 'c++', until: null }];
+    expect(isMuted('He said: check your email', mutes)).toBe(false);
+    expect(isMuted('New AI model', mutes)).toBe(true);
+    expect(isMuted('Faster C++ builds', mutes)).toBe(true);
   });
 });
 
