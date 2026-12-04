@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from 'grammy';
 import { addMute, insertItems, kvGet, kvSet, seedSources, allSources } from '../src/db';
-import { buildDigest, runDigest, toCandidates, validatePicks } from '../src/digest';
+import { buildDigest, digestPrompt, runDigest, toCandidates, validatePicks } from '../src/digest';
 import { formatDigest } from '../src/messages';
 import { e, geminiAnswer, mockFetch, resetDb, telegram, callsTo } from './helpers';
 
@@ -196,6 +196,15 @@ describe('summaries from article text', () => {
     await run('now', rewritten);
     expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
     expect(callsTo(rewriteFetch, '.test/')).toHaveLength(0);
+  });
+});
+
+describe('digestPrompt', () => {
+  it('asks for impact-based picks and natural Hebrew with an example', () => {
+    const p = digestPrompt([], { liked: [], disliked: [] }, []);
+    expect(p).toContain('Rank by impact on a software developer');
+    expect(p).toContain('natural Israeli Hebrew');
+    expect(p).toContain('Example summary_he:');
   });
 });
 
