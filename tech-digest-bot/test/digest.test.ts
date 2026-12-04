@@ -77,7 +77,7 @@ describe('buildDigest', () => {
     const [first, backup] = callsTo(fetchMock, 'generativelanguage');
     expect(first.url).toContain('gemini-4-hydrogen');
     expect(first.body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
-    expect(backup.url).toContain('gemini-4-hydrogen');
+    expect(backup.url).toContain('gemini-3.6-flash');
     expect(backup.body.generationConfig.thinkingConfig).toBeUndefined();
   });
 
