@@ -7,6 +7,7 @@ import {
   type DigestItem, type ItemRow, type NewDigestItem,
 } from './db';
 import { askJson, GeminiError } from './gemini';
+import { rewriteSummaries } from './rewrite';
 import { digestKeyboard, displayOrder, formatDigest, sourcesLabel } from './messages';
 import { CATEGORIES, type Category } from './sources';
 
@@ -130,8 +131,10 @@ export async function buildDigest(env: Env, now: Date, kind: 'scheduled' | 'now'
   const prompt = digestPrompt(candidates, taste, mutes.map((m) => m.word));
   const picks = validatePicks(await askJson(env, prompt, DIGEST_SCHEMA, kind === 'scheduled' ? 'scheduled' : 'tap'), candidates);
   if (!picks.length) throw new GeminiError('no usable picks');
+  // not on a tap: its ~30s budget has no room for article fetches and a second call
+  const final = kind === 'scheduled' ? await rewriteSummaries(env, picks) : picks;
   await kvSet(env.DB, 'last_digest', at);
-  return { items: await saveDigest(env.DB, kind, displayOrder(picks), at) };
+  return { items: await saveDigest(env.DB, kind, displayOrder(final), at) };
 }
 
 export function digestHeader(now: Date, kind: 'scheduled' | 'now'): string {

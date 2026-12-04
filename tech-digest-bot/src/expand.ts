@@ -4,14 +4,14 @@ import { plainText } from './feeds';
 import { askText } from './gemini';
 
 // readable text of an article page; '' when it cannot be fetched (paywall, bot block, timeout)
-export async function articleText(url: string): Promise<string> {
+export async function articleText(url: string, maxBytes = 300_000, maxChars: number = CONFIG.expandChars): Promise<string> {
   try {
     const res = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; tech-digest-bot)' }, signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return '';
-    // shortcut: only the first 300KB is read, enough for the article body on news sites; raise it if long reads come back cut
-    const html = (await res.text()).slice(0, 300_000).replace(/<(script|style|noscript|svg|nav|header|footer)\b[\s\S]*?<\/\1>/gi, ' ');
+    // shortcut: only the first maxBytes are parsed, 300KB being enough for the article body on news sites; raise it if long reads come back cut
+    const html = (await res.text()).slice(0, maxBytes).replace(/<(script|style|noscript|svg|nav|header|footer)\b[\s\S]*?<\/\1>/gi, ' ');
     const article = /<article\b[\s\S]*?<\/article>/i.exec(html)?.[0] ?? html;
-    return plainText(article).slice(0, CONFIG.expandChars);
+    return plainText(article).slice(0, maxChars);
   } catch {
     return '';
   }

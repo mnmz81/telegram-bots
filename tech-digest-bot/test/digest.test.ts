@@ -158,6 +158,47 @@ describe('buildDigest', () => {
   });
 });
 
+describe('summaries from article text', () => {
+  const page = () => new Response(`<article>${'Real article text. '.repeat(40)}</article>`);
+  const isRewrite = (init?: RequestInit) => String(init?.body).includes('Real article text');
+  let rewriteFetch: ReturnType<typeof mockFetch>;
+
+  beforeEach(async () => {
+    mockFetch();
+    await seedItems();
+    await kvSet(env.DB, 'last_digest', '2026-10-23T00:00:00.000Z');
+  });
+
+  const run = async (kind: 'scheduled' | 'now', second: () => Response, article: () => Response = page) => {
+    rewriteFetch = mockFetch((u, init) => {
+      if (u.includes('.test/')) return article();
+      if (u.includes('generativelanguage')) return isRewrite(init) ? second() : geminiAnswer(picksFor([1, 2]));
+    });
+    const d = await buildDigest(e, NOW, kind);
+    return d!.items.map((i) => i.summaryHe).sort();
+  };
+  const rewritten = () => geminiAnswer({ items: [{ id: 1, summary_he: 'מהכתבה' }, { id: 99, summary_he: 'x' }, { id: 2, summary_he: ' ' }] });
+
+  it('replaces only valid summaries', async () => {
+    const out = await run('scheduled', rewritten);
+    expect(out).toContain('מהכתבה');
+    expect(out).toHaveLength(2);
+    expect(out.filter((s) => s.startsWith('תקציר'))).toHaveLength(1);
+  });
+  it('keeps summaries when the second call fails', async () => {
+    expect(await run('scheduled', () => new Response('bad', { status: 403 }))).toEqual(['תקציר 1', 'תקציר 2']);
+  });
+  it('makes no second call when the articles cannot be read', async () => {
+    expect(await run('scheduled', rewritten, () => new Response('no', { status: 403 }))).toEqual(['תקציר 1', 'תקציר 2']);
+    expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
+  });
+  it('send-now makes one call and reads no articles', async () => {
+    await run('now', rewritten);
+    expect(callsTo(rewriteFetch, 'generativelanguage')).toHaveLength(1);
+    expect(callsTo(rewriteFetch, '.test/')).toHaveLength(0);
+  });
+});
+
 describe('validatePicks', () => {
   const cands = toCandidates([
     [{ id: 1, url: 'https://a.test', title: 'A', snippet: '', publishedAt: null, points: null, source: 'S1', category: 'dev' }],
