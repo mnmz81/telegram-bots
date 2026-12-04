@@ -60,12 +60,25 @@ describe('buildDigest', () => {
 
   it('falls through to the next model on 429 and uses its answer', async () => {
     fetchMock = mockFetch((u) => {
-      if (u.includes('gemini-3.6-flash')) return new Response('quota', { status: 429 });
-      if (u.includes('gemini-3.5-flash-lite')) return geminiAnswer(picksFor([1, 2, 3]));
+      if (u.includes('gemini-4-hydrogen')) return new Response('quota', { status: 429 });
+      if (u.includes('gemini-3.6-flash')) return geminiAnswer(picksFor([1, 2, 3]));
     });
     const d = await buildDigest(e, NOW, 'scheduled');
     expect(d!.items).toHaveLength(3);
-    expect(callsTo(fetchMock, 'generativelanguage').map((c) => c.url.match(/models\/([^:]+)/)![1])).toEqual(['gemini-3.6-flash', 'gemini-3.5-flash-lite']);
+    expect(callsTo(fetchMock, 'generativelanguage').map((c) => c.url.match(/models\/([^:]+)/)![1])).toEqual(['gemini-4-hydrogen', 'gemini-3.6-flash']);
+  });
+
+  it('asks gemini-4-hydrogen first with low thinking, and the backups without it', async () => {
+    fetchMock = mockFetch((u) => {
+      if (u.includes('gemini-4-hydrogen')) return new Response('high demand', { status: 429 });
+      if (u.includes('generativelanguage')) return geminiAnswer(picksFor([1]));
+    });
+    await buildDigest(e, NOW, 'now');
+    const [first, backup] = callsTo(fetchMock, 'generativelanguage');
+    expect(first.url).toContain('gemini-4-hydrogen');
+    expect(first.body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
+    expect(backup.url).toContain('gemini-4-hydrogen');
+    expect(backup.body.generationConfig.thinkingConfig).toBeUndefined();
   });
 
   it('moves to a faster model when Cloudflare times out on a slow one (524)', async () => {
@@ -80,14 +93,14 @@ describe('buildDigest', () => {
     let first = true;
     fetchMock = mockFetch((u) => {
       if (!u.includes('generativelanguage')) return;
-      if (u.includes('gemini-3.6-flash') && first) {
+      if (u.includes('gemini-4-hydrogen') && first) {
         first = false;
         return new Response('high demand', { status: 503 });
       }
       return geminiAnswer(picksFor([1]));
     });
     expect((await buildDigest(e, NOW, 'scheduled'))!.items).toHaveLength(1);
-    expect(callsTo(fetchMock, 'generativelanguage').map((c) => c.url.match(/models\/([^:]+)/)![1])).toEqual(['gemini-3.6-flash', 'gemini-3.6-flash']);
+    expect(callsTo(fetchMock, 'generativelanguage').map((c) => c.url.match(/models\/([^:]+)/)![1])).toEqual(['gemini-4-hydrogen', 'gemini-4-hydrogen']);
   });
 
   it('scheduled digests retry a busy model longer than a tap does', async () => {
@@ -199,7 +212,7 @@ describe('summaries from article text', () => {
   it('does not retry the second call as long as a digest call, and tells it to skip non-stories', async () => {
     await run('scheduled', () => new Response('high demand', { status: 503 }));
     const second = callsTo(rewriteFetch, 'generativelanguage').slice(1);
-    expect(second).toHaveLength(4); // 2 models x (1 try + 1 tap retry)
+    expect(second).toHaveLength(6); // 3 models x (1 try + 1 tap retry)
     expect(JSON.stringify(second[0].body)).toContain('Leave out any article whose text is not the news story');
   });
   it('skips the rewrite when the previous run died inside it', async () => {

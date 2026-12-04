@@ -22,15 +22,20 @@ export type Patience = 'tap' | 'scheduled';
 async function generate<T>(env: Env, prompt: string, schema: object | undefined, parse: (text: string) => T, patience: Patience): Promise<T> {
   // every model's failure, not just the last one: the last fallback's error alone hides why the better models failed
   const errors: string[] = [];
-  const body = JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.3, ...(schema && { responseMimeType: 'application/json', responseSchema: schema }) },
-  });
+  const body = (model: string) =>
+    JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.3,
+        ...(schema && { responseMimeType: 'application/json', responseSchema: schema }),
+        ...(CONFIG.lowThinking.includes(model) && { thinkingConfig: { thinkingLevel: 'low' } }),
+      },
+    });
   const call = (model: string) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-      body,
+      body: body(model),
     });
   const started = Date.now();
   const outOfTime = (extra = 0) => patience !== 'scheduled' && Date.now() - started + extra > CONFIG.tapBudgetMs;
